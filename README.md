@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0cd5a95ea36007c8cd79227b7deee84bd48ad7bcb9f0cd5bc8c52ce429ac0fdd -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 11dcb294d159572dc43fa027254afbb62fb64f729de58222a3a8c442148ef4bf -->
 
 # gd-env
 
@@ -75,7 +75,7 @@ See `LICENSE`.
 
 ## Contributor checks
 
-Install [mise](https://mise.jdx.dev/), then prepare the pinned cookbook and SDKs:
+Install [mise](https://mise.jdx.dev/) and run the contributor checks.
 
 ```sh
 mise run setup
@@ -83,8 +83,8 @@ mise run build
 mise run test
 ```
 
-`mise run help` lists the available commands. `mise.toml` pins SDK versions; `cookbook.toml` declares package inputs and native tests. Shared recipes come from the exact `nicodes/cookbook` revision in the generated `mise.toml` task block. Engine and template downloads are checksum verified.
+`mise run help` lists the available commands. `mise.toml` pins the SDKs and defines the build and test commands. Mise installs the pinned Akros release, and setup verifies the export templates against the configured SHA-256.
 
-`mise run build` packages the addon, validates its closed file manifest and checksums, and prepares any declared native export fixtures. `mise run test` runs all declared source, security and behavioral groups against the current source and prebuilt package. Individual groups are available as `mise run test:lint`, `mise run test:unit`, `mise run test:security`, and the integration or browser groups listed by `mise run help`. Tests do not prepare dependencies or rebuild the addon. Build and test receipts stay in `.artifacts/verification`.
+`mise run build` packages the addon, verifies the ZIP against `package.files`, and exports the installed Web fixture. `mise run test` runs the declared source, security and behavior checks against the current build. Use `mise run test:integration` for the installed package lifecycle, including the consumer autoload checks.
 
-`mise run fmt` formats owned GDScript. `mise run clean` removes declared generated outputs while preserving source and retained data. This package has no application development service.
+`mise run fmt` formats owned GDScript. `mise run clean` removes the generated outputs declared in `mise.toml`.

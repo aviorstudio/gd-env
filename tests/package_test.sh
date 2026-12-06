@@ -4,10 +4,8 @@ set -euo pipefail
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GODOT=${GODOT_BIN:-godot}
 ARCHIVE=${1:-"$ROOT_DIR/dist/@aviorstudio_gd-env.zip"}
-EXPECTED="$ROOT_DIR/package.files"
-PACKAGE_HELPER="${TOOLS_ROOT:?Run mise run setup}/helpers/addon-package.py"
-verify_checksum() { python3 "$PACKAGE_HELPER" checksum --archive "$1/@aviorstudio_gd-env.zip"; }
-verify_archive() { python3 "$PACKAGE_HELPER" verify --archive "$1" --manifest "$2"; }
+ZIP=@aviorstudio_gd-env.zip
+verify_archive() { (cd "$ROOT_DIR" && akros package --verify-addon "$@" --script-uids true); }
 WORK=$(mktemp -d)
 if [ "${KEEP_TEST_WORK:-0}" = "1" ]; then
     echo "Package test workspace: $WORK"
@@ -16,21 +14,22 @@ else
 fi
 
 test -f "$ARCHIVE"
-verify_checksum "$(dirname "$ARCHIVE")"
+verify_archive "$ARCHIVE"
 
 checksum_control="$WORK/checksum-control"
 mkdir -p "$checksum_control"
-cp "$ARCHIVE" "$checksum_control/@aviorstudio_gd-env.zip"
-printf '%064d  @aviorstudio_gd-env.zip\n' 0 >"$checksum_control/@aviorstudio_gd-env.zip.sha256"
-if verify_checksum "$checksum_control" >/dev/null 2>&1; then
+cp "$ARCHIVE" "$checksum_control/$ZIP"
+printf '%064d  %s\n' 0 "$ZIP" >"$checksum_control/checksums.txt"
+if verify_archive "$checksum_control/$ZIP" >/dev/null 2>&1; then
     echo "FAIL: checksum gate accepted a mutated identity" >&2
     exit 1
 fi
 echo "CONTROL_REJECTED gd-env package_checksum"
-cp "$(dirname "$ARCHIVE")/@aviorstudio_gd-env.zip.sha256" "$checksum_control/"
-verify_checksum "$checksum_control"
+cp "$(dirname "$ARCHIVE")/checksums.txt" "$checksum_control/"
+verify_archive "$checksum_control/$ZIP"
 
-python3 - "$ARCHIVE" "$WORK/traversal.zip" "$WORK/symlink.zip" <<'PY'
+mkdir "$WORK/traversal" "$WORK/symlink"
+python3 - "$ARCHIVE" "$WORK/traversal/$ZIP" "$WORK/symlink/$ZIP" <<'PY'
 import stat
 import sys
 import zipfile
@@ -51,13 +50,14 @@ with zipfile.ZipFile(symlink, "w") as out:
         out.writestr(item, data)
 PY
 for control in traversal symlink; do
-    if verify_archive "$WORK/$control.zip" "$EXPECTED" >/dev/null 2>&1; then
+    (cd "$WORK/$control" && sha256sum "$ZIP" > checksums.txt)
+    if verify_archive "$WORK/$control/$ZIP" >/dev/null 2>&1; then
         echo "FAIL: package archive gate accepted $control control" >&2
         exit 1
     fi
     echo "CONTROL_REJECTED gd-env package_$control"
 done
-verify_archive "$ARCHIVE" "$EXPECTED"
+verify_archive "$ARCHIVE"
 
 PROJECT="$WORK/project"
 ADDON_DIR="$PROJECT/addons/@aviorstudio_gd-env"
@@ -187,7 +187,7 @@ run_editor() {
 run_editor "$WORK/enable.log" --script res://enable_plugin.gd
 grep -q '^GdEnv="\*' "$PROJECT/project.godot"
 run_editor "$WORK/restart-enabled.log" --quit-after 2
-if ! python3 "${TOOLS_ROOT:?Run mise run setup}/helpers/godot-test.py" --project "$PROJECT" --program "$PROJECT/smoke.gd" --timeout 30 \
+if ! akros godot test --project "$PROJECT" --script "$PROJECT/smoke.gd" --timeout 30 \
     --sentinel "PASS gd-env packaged_smoke" --assertions-regex '^REACHED gd-env packaged_smoke assertions=([1-9][0-9]*)$' >"$WORK/smoke.log" 2>&1; then
     cat "$WORK/smoke.log"
     exit 1
@@ -228,7 +228,7 @@ fi
 run_editor "$WORK/consumer-enable.log" --script res://enable_plugin.gd
 run_editor "$WORK/consumer-disable.log" --script res://disable_plugin.gd
 run_editor "$WORK/consumer-restart.log" --quit-after 2
-if ! python3 "${TOOLS_ROOT:?Run mise run setup}/helpers/godot-test.py" --project "$PROJECT" --program "$PROJECT/consumer_smoke.gd" --timeout 30 \
+if ! akros godot test --project "$PROJECT" --script "$PROJECT/consumer_smoke.gd" --timeout 30 \
     --sentinel "PASS gd-env consumer_autoload" --assertions-regex '^REACHED gd-env consumer_autoload assertions=([1-9][0-9]*)$' >"$WORK/consumer-smoke.log" 2>&1; then
     cat "$WORK/consumer-smoke.log"
     exit 1
@@ -239,7 +239,7 @@ if grep -q '^plugin_owns_autoload=' "$PROJECT/project.godot"; then
     exit 1
 fi
 
-python3 "$PACKAGE_HELPER" verify --archive "$ARCHIVE" --manifest "$EXPECTED" --installed "$ADDON_DIR" --source "$ROOT_DIR/addon" --script-uids
+verify_archive "$ARCHIVE" --installed "$ADDON_DIR"
 
 (cd "$ADDON_DIR" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum) >"$WORK/installed-tree.sha256"
 sha256sum "$ARCHIVE"
