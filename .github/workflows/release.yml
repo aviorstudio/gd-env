@@ -58,12 +58,14 @@ jobs:
       - run: mise run setup
       - run: mise run build
       - run: mise run test
+      - run: cp -- dist/checksums.txt 'dist/@aviorstudio_gd-env.zip.sha256'
       - uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: |
             dist/@aviorstudio_gd-env.zip
             dist/checksums.txt
+            dist/@aviorstudio_gd-env.zip.sha256
           if-no-files-found: error
 
   accept:
@@ -89,12 +91,13 @@ jobs:
       - env:
           TAG: ${{ needs.identity.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
-        run: akros release accept --tag "$TAG" --assets release-dist --addon '@aviorstudio_gd-env'
+        run: akros release accept --tag "$TAG" --assets release-dist --addon '@aviorstudio_gd-env' --addon-checksum true
 
   publish:
     needs: [identity, accept]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
     permissions:
       contents: write
       attestations: read
@@ -115,12 +118,13 @@ jobs:
         env:
           TAG: ${{ needs.identity.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
-        run: akros release publish --tag "$TAG" --assets release-dist --addon '@aviorstudio_gd-env'
+        run: akros release publish --tag "$TAG" --assets release-dist --addon '@aviorstudio_gd-env' --addon-checksum true
 
   registry:
     needs: [identity, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
     permissions:
       contents: read
     steps:
@@ -140,6 +144,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && (inputs['retry-tag'] != '' || inputs['retry-sha256'] != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
     permissions:
       contents: read
     steps:

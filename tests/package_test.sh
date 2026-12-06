@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GODOT=${GODOT_BIN:-godot}
 ARCHIVE=${1:-"$ROOT_DIR/dist/@aviorstudio_gd-env.zip"}
+ARCHIVE=$(realpath -e -- "$ARCHIVE")
 ZIP=@aviorstudio_gd-env.zip
 verify_archive() { (cd "$ROOT_DIR" && akros package --verify-addon "$@" --script-uids true); }
 WORK=$(mktemp -d)
